@@ -5,6 +5,8 @@ let TOKEN = '';
 let TOKEN_AT = 0;
 const SEARCH = new Map();
 const ORDERS = ['score', 'trending', 'top', 'top7', 'top28', 'latest'];
+const o = ORDERS[Math.floor(Math.random() * ORDERS.length)];
+    const pg = 1 + Math.floor(Math.random() * 5);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const delayOf = t => { try { const d = JSON.parse(t).error.delay; return typeof d === 'number' ? d : 0; } catch { return 0; } };
@@ -79,7 +81,7 @@ export default async function handler(req, res) {
 
     const q = u.searchParams.get('q') || 'lesbian';
     const o = ORDERS[Math.floor(Math.random() * ORDERS.length)];
-    const key = q + '|' + o;
+    const key = q + '|' + o + '|' + pg;
     const hit = SEARCH.get(key);
     if (hit && Date.now() - hit.at < 90000) return res.status(200).send(hit.body);
 
