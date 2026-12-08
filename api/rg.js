@@ -65,7 +65,7 @@ export default async function handler(req, res) {
   const u = new URL(req.url, 'http://x');
   try {
     if (u.searchParams.get('debug')) {
-      const r = await grab('/gifs/search?search_text=lesbian&count=1&type=g&verified=yes');
+      const r = await grab('/gifs/search?search_text=lesbian&count=1&type=g');
       let n = 0;
       try { n = JSON.parse(r.body).gifs.length; } catch {}
       return res.status(200).send(JSON.stringify({ status: r.status, gifs: n, body: n ? null : r.body.slice(0, 220) }));
@@ -83,7 +83,7 @@ export default async function handler(req, res) {
     const hit = SEARCH.get(key);
     if (hit && Date.now() - hit.at < 90000) return res.status(200).send(hit.body);
 
-   const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g&verified=yes');
+   const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g');
     if (out.status === 200) SEARCH.set(key, { at: Date.now(), body: out.body });
     return res.status(out.status).send(out.body);
   } catch (e) {
