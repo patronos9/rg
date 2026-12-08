@@ -5,8 +5,6 @@ let TOKEN = '';
 let TOKEN_AT = 0;
 const SEARCH = new Map();
 const ORDERS = ['score', 'trending', 'top', 'top7', 'top28', 'latest'];
-const o = ORDERS[Math.floor(Math.random() * ORDERS.length)];
-    const pg = 1 + Math.floor(Math.random() * 5);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const delayOf = t => { try { const d = JSON.parse(t).error.delay; return typeof d === 'number' ? d : 0; } catch { return 0; } };
@@ -58,6 +56,30 @@ async function grab(path) {
   return { status: 401, body: '{"error":"401 after refresh"}' };
 }
 
+async function fromSub(sub) {
+  const feeds = [
+    'https://api.pullpush.io/reddit/search/submission/?subreddit=' + sub + '&size=100&sort=desc&sort_type=created_utc',
+    'https://www.reddit.com/r/' + sub + '/hot.json?limit=100&raw_json=1',
+    'https://old.reddit.com/r/' + sub + '/hot.json?limit=100',
+    'https://www.reddit.com/r/' + sub + '/hot/.rss'
+  ];
+  const log = [];
+  for (const feed of feeds) {
+    const r = await call(feed, { headers: { 'User-Agent': UA, 'Accept': 'application/json, text/xml, */*' } }, 1, 8000);
+    log.push(feed.split('/')[2] + ' ' + r.status);
+    if (r.status !== 200) continue;
+    const set = new Set();
+    let m;
+    const re1 = /redgifs\.com\/(?:watch|ifr)\/([A-Za-z0-9]{5,})/g;
+    while ((m = re1.exec(r.body))) set.add(m[1].toLowerCase());
+    const re2 = /(?:v3|media)\.redgifs\.com\/([A-Za-z0-9]{5,})\.mp4/g;
+    while ((m = re2.exec(r.body))) set.add(m[1].toLowerCase());
+    const ids = Array.from(set);
+    if (ids.length) return { ids, log };
+  }
+  return { ids: [], log };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Content-Type', 'application/json');
@@ -80,60 +102,42 @@ export default async function handler(req, res) {
     }
 
     const q = u.searchParams.get('q') || 'lesbian';
-   if (q.slice(0, 2).toLowerCase() === 'r/') {
+
+    if (q.slice(0, 2).toLowerCase() === 'r/') {
       const sub = q.slice(2).replace(/[^A-Za-z0-9_+]/g, '');
       const ck = 'sub|' + sub;
       const ch = SEARCH.get(ck);
       if (ch && Date.now() - ch.at < 120000) return res.status(200).send(ch.body);
 
-      const feeds = [
-        'https://api.pullpush.io/reddit/search/submission/?subreddit=' + sub + '&size=100&sort=desc&sort_type=created_utc',
-        'https://www.reddit.com/r/' + sub + '/hot.json?limit=100&raw_json=1',
-        'https://old.reddit.com/r/' + sub + '/hot.json?limit=100',
-        'https://www.reddit.com/r/' + sub + '/hot/.rss'
-      ];
-      const log = [];
-      let ids = [];
-      for (const feed of feeds) {
-        const r = await call(feed, { headers: { 'User-Agent': UA, 'Accept': 'application/json, text/xml, */*' } }, 1, 8000);
-        log.push(feed.split('/')[2] + ' ' + r.status);
-        if (r.status !== 200) continue;
-        const set = new Set();
-        let m;
-        const re1 = /redgifs\.com\/(?:watch|ifr)\/([A-Za-z0-9]{5,})/g;
-        while ((m = re1.exec(r.body))) set.add(m[1].toLowerCase());
-        const re2 = /(?:v3|media)\.redgifs\.com\/([A-Za-z0-9]{5,})\.mp4/g;
-        while ((m = re2.exec(r.body))) set.add(m[1].toLowerCase());
-        ids = Array.from(set);
-        if (ids.length) break;
-      }
+      const { ids, log } = await fromSub(sub);
       if (!ids.length) return res.status(200).send(JSON.stringify({ gifs: [], log }));
 
       for (let i = ids.length - 1; i > 0; i--) {
-        const j2 = Math.floor(Math.random() * (i + 1));
-        const t = ids[i]; ids[i] = ids[j2]; ids[j2] = t;
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
       }
-      const body = JSON.stringify({ gifs: ids.slice(0, 80).map(id => ({ id })) });
-      SEARCH.set(ck, { at: Date.now(), body });
-      return res.status(200).send(body);
+      const subBody = JSON.stringify({ gifs: ids.slice(0, 80).map(x => ({ id: x })) });
+      SEARCH.set(ck, { at: Date.now(), body: subBody });
+      return res.status(200).send(subBody);
     }
-    }
+
     const o = ORDERS[Math.floor(Math.random() * ORDERS.length)];
+    const pg = 1 + Math.floor(Math.random() * 5);
     const key = q + '|' + o + '|' + pg;
     const hit = SEARCH.get(key);
     if (hit && Date.now() - hit.at < 45000) return res.status(200).send(hit.body);
 
-  const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g&page=' + pg);
+    const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g&page=' + pg);
     if (out.status === 200) {
       let body = out.body;
       try {
         const j = JSON.parse(body);
         const words = q.toLowerCase().replace(/\{t\}/g, ' ').split(/\s+/).filter(Boolean);
-        const hit = g => {
+        const hitTag = g => {
           const tags = (g.tags || []).map(t => String(t).toLowerCase());
           return words.some(w => tags.some(t => t === w || t.split(/\s+/).indexOf(w) > -1));
         };
-        const good = j.gifs.filter(hit);
+        const good = j.gifs.filter(hitTag);
         if (good.length >= 5) j.gifs = good;
         else if (good.length) j.gifs = good.concat(j.gifs.filter(g => good.indexOf(g) === -1).slice(0, 12));
         else j.gifs = j.gifs.slice(0, 20);
