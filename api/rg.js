@@ -80,20 +80,23 @@ export default async function handler(req, res) {
     }
 
     const q = u.searchParams.get('q') || 'lesbian';
-    if (q.slice(0, 2).toLowerCase() === 'r/') {
+   if (q.slice(0, 2).toLowerCase() === 'r/') {
       const sub = q.slice(2).replace(/[^A-Za-z0-9_+]/g, '');
       const ck = 'sub|' + sub;
       const ch = SEARCH.get(ck);
       if (ch && Date.now() - ch.at < 120000) return res.status(200).send(ch.body);
 
       const feeds = [
+        'https://api.pullpush.io/reddit/search/submission/?subreddit=' + sub + '&size=100&sort=desc&sort_type=created_utc',
         'https://www.reddit.com/r/' + sub + '/hot.json?limit=100&raw_json=1',
         'https://old.reddit.com/r/' + sub + '/hot.json?limit=100',
         'https://www.reddit.com/r/' + sub + '/hot/.rss'
       ];
+      const log = [];
       let ids = [];
       for (const feed of feeds) {
         const r = await call(feed, { headers: { 'User-Agent': UA, 'Accept': 'application/json, text/xml, */*' } }, 1, 8000);
+        log.push(feed.split('/')[2] + ' ' + r.status);
         if (r.status !== 200) continue;
         const set = new Set();
         let m;
@@ -104,7 +107,7 @@ export default async function handler(req, res) {
         ids = Array.from(set);
         if (ids.length) break;
       }
-      if (!ids.length) return res.status(200).send(JSON.stringify({ gifs: [] }));
+      if (!ids.length) return res.status(200).send(JSON.stringify({ gifs: [], log }));
 
       for (let i = ids.length - 1; i > 0; i--) {
         const j2 = Math.floor(Math.random() * (i + 1));
@@ -113,6 +116,7 @@ export default async function handler(req, res) {
       const body = JSON.stringify({ gifs: ids.slice(0, 80).map(id => ({ id })) });
       SEARCH.set(ck, { at: Date.now(), body });
       return res.status(200).send(body);
+    }
     }
     const o = ORDERS[Math.floor(Math.random() * ORDERS.length)];
     const key = q + '|' + o + '|' + pg;
