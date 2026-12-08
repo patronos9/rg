@@ -83,8 +83,24 @@ export default async function handler(req, res) {
     const hit = SEARCH.get(key);
     if (hit && Date.now() - hit.at < 90000) return res.status(200).send(hit.body);
 
-   const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g');
-    if (out.status === 200) SEARCH.set(key, { at: Date.now(), body: out.body });
+  const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g');
+    if (out.status === 200) {
+      let body = out.body;
+      try {
+        const j = JSON.parse(body);
+        const words = q.toLowerCase().replace(/\{t\}/g, ' ').split(/\s+/).filter(Boolean);
+        const hit = g => {
+          const hay = ((g.tags || []).join(' ') + ' ' + (g.description || '')).toLowerCase();
+          return words.some(w => hay.includes(w));
+        };
+        const good = j.gifs.filter(hit);
+        if (good.length >= 8) j.gifs = good;
+        else if (good.length) j.gifs = good.concat(j.gifs.filter(g => good.indexOf(g) === -1));
+        body = JSON.stringify(j);
+      } catch {}
+      SEARCH.set(key, { at: Date.now(), body });
+      return res.status(200).send(body);
+    }
     return res.status(out.status).send(out.body);
   } catch (e) {
     return res.status(502).send(JSON.stringify({ error: String(e).slice(0, 160) }));
