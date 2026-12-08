@@ -67,16 +67,28 @@ async function fromSub(sub) {
     const r = await call(feed, { headers: { 'User-Agent': UA, 'Accept': 'application/json, text/plain, */*' } }, 1, 9000);
     log.push(feed.split('/')[2] + ' ' + r.status);
     if (r.status !== 200) continue;
-    const set = new Set();
+
+    const map = new Map();
     let m;
     const re1 = /redgifs\.com\/(?:watch|ifr)\/([A-Za-z0-9]{5,})/g;
-    while ((m = re1.exec(r.body))) set.add(m[1].toLowerCase());
-    const re2 = /(?:v3|media)\.redgifs\.com\/([A-Za-z0-9]{5,})\.mp4/g;
-    while ((m = re2.exec(r.body))) set.add(m[1].toLowerCase());
-    const ids = Array.from(set);
-    if (ids.length) return { ids, log };
+    while ((m = re1.exec(r.body))) {
+      const id = m[1].toLowerCase();
+      if (!map.has(id)) map.set(id, { id, mp4: '', poster: '' });
+    }
+    const re2 = /(?:media|v3)\.redgifs\.com\/([A-Za-z0-9]+)\.mp4/g;
+    while ((m = re2.exec(r.body))) {
+      const name = m[1];
+      const id = name.toLowerCase();
+      map.set(id, {
+        id,
+        mp4: 'https://' + m[0].replace(/^https?:\/\//, ''),
+        poster: 'https://media.redgifs.com/' + name + '-mobile.jpg'
+      });
+    }
+    const items = Array.from(map.values());
+    if (items.length) return { items, log };
   }
-  return { ids: [], log };
+  return { items: [], log };
 }
 
 export default async function handler(req, res) {
@@ -102,9 +114,9 @@ export default async function handler(req, res) {
 
     const q = u.searchParams.get('q') || 'lesbian';
 
-   if (q.slice(0, 2).toLowerCase() === 'r/') {
+    if (q.slice(0, 2).toLowerCase() === 'r/') {
       const subs = q.slice(2).split(',')
-        .map(s => s.replace(/[^A-Za-z0-9_+]/g, ''))
+        .map(s => s.replace(/^\s*r\//i, '').replace(/[^A-Za-z0-9_+]/g, '').toLowerCase())
         .filter(Boolean)
         .slice(0, 4);
       if (!subs.length) return res.status(200).send(JSON.stringify({ gifs: [] }));
@@ -113,22 +125,29 @@ export default async function handler(req, res) {
       const ch = SEARCH.get(ck);
       if (ch && Date.now() - ch.at < 120000) return res.status(200).send(ch.body);
 
-      const all = new Set();
+      const all = new Map();
       const log = [];
       for (const s of subs) {
         const r = await fromSub(s);
-        for (const id of r.ids) all.add(id);
-        log.push(s + ':' + r.ids.length);
+        for (const it of r.items) if (!all.has(it.id) || (it.mp4 && !all.get(it.id).mp4)) all.set(it.id, it);
+        log.push(s + ':' + r.items.length);
         if (all.size >= 150) break;
       }
-      const ids = Array.from(all);
-      if (!ids.length) return res.status(200).send(JSON.stringify({ gifs: [], log }));
+      const items = Array.from(all.values());
+      if (!items.length) return res.status(200).send(JSON.stringify({ gifs: [], log }));
 
-      for (let i = ids.length - 1; i > 0; i--) {
+      for (let i = items.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+        const t = items[i]; items[i] = items[j]; items[j] = t;
       }
-      const subBody = JSON.stringify({ gifs: ids.slice(0, 100).map(x => ({ id: x })) });
+      items.sort(function(a, b){ return (b.mp4 ? 1 : 0) - (a.mp4 ? 1 : 0); });
+
+      const subBody = JSON.stringify({
+        gifs: items.slice(0, 100).map(function(x){
+          if (!x.mp4) return { id: x.id };
+          return { id: x.id, urls: { sd: x.mp4, hd: x.mp4, poster: x.poster } };
+        })
+      });
       SEARCH.set(ck, { at: Date.now(), body: subBody });
       return res.status(200).send(subBody);
     }
