@@ -91,6 +91,27 @@ async function fromSub(sub) {
   return { items: [], log };
 }
 
+async function watchLookup(id) {
+  const r = await call('https://www.redgifs.com/watch/' + encodeURIComponent(id), {
+    headers: {
+      'User-Agent': UA,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.9',
+      'sec-fetch-dest': 'document',
+      'sec-fetch-mode': 'navigate',
+      'sec-fetch-site': 'none',
+      'upgrade-insecure-requests': '1'
+    }
+  }, 1, 8000);
+  if (r.status !== 200) return null;
+  const m = r.body.match(/(?:media|v3)\.redgifs\.com\/([A-Za-z0-9]+)\.mp4/);
+  if (!m) return null;
+  return {
+    mp4: 'https://' + m[0].replace(/^https?:\/\//, ''),
+    poster: 'https://media.redgifs.com/' + m[1] + '-mobile.jpg'
+  };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Content-Type', 'application/json');
@@ -108,7 +129,11 @@ export default async function handler(req, res) {
 
     const id = u.searchParams.get('id');
     if (id) {
-      const out = await grab('/gifs/' + encodeURIComponent(id));
+      let out = await grab('/gifs/' + encodeURIComponent(id));
+      if (out.status >= 400) {
+        const w = await watchLookup(id);
+        if (w) out = { status: 200, body: JSON.stringify({ gif: { id, urls: { sd: w.mp4, hd: w.mp4, poster: w.poster } } }) };
+      }
       return res.status(out.status).send(out.body);
     }
 
