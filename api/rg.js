@@ -83,9 +83,9 @@ export default async function handler(req, res) {
     const o = ORDERS[Math.floor(Math.random() * ORDERS.length)];
     const key = q + '|' + o + '|' + pg;
     const hit = SEARCH.get(key);
-    if (hit && Date.now() - hit.at < 90000) return res.status(200).send(hit.body);
+    if (hit && Date.now() - hit.at < 45000) return res.status(200).send(hit.body);
 
-  const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g');
+  const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g&page=' + pg);
     if (out.status === 200) {
       let body = out.body;
       try {
