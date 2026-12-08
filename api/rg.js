@@ -80,6 +80,40 @@ export default async function handler(req, res) {
     }
 
     const q = u.searchParams.get('q') || 'lesbian';
+    if (q.slice(0, 2).toLowerCase() === 'r/') {
+      const sub = q.slice(2).replace(/[^A-Za-z0-9_+]/g, '');
+      const ck = 'sub|' + sub;
+      const ch = SEARCH.get(ck);
+      if (ch && Date.now() - ch.at < 120000) return res.status(200).send(ch.body);
+
+      const feeds = [
+        'https://www.reddit.com/r/' + sub + '/hot.json?limit=100&raw_json=1',
+        'https://old.reddit.com/r/' + sub + '/hot.json?limit=100',
+        'https://www.reddit.com/r/' + sub + '/hot/.rss'
+      ];
+      let ids = [];
+      for (const feed of feeds) {
+        const r = await call(feed, { headers: { 'User-Agent': UA, 'Accept': 'application/json, text/xml, */*' } }, 1, 8000);
+        if (r.status !== 200) continue;
+        const set = new Set();
+        let m;
+        const re1 = /redgifs\.com\/(?:watch|ifr)\/([A-Za-z0-9]{5,})/g;
+        while ((m = re1.exec(r.body))) set.add(m[1].toLowerCase());
+        const re2 = /(?:v3|media)\.redgifs\.com\/([A-Za-z0-9]{5,})\.mp4/g;
+        while ((m = re2.exec(r.body))) set.add(m[1].toLowerCase());
+        ids = Array.from(set);
+        if (ids.length) break;
+      }
+      if (!ids.length) return res.status(200).send(JSON.stringify({ gifs: [] }));
+
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j2 = Math.floor(Math.random() * (i + 1));
+        const t = ids[i]; ids[i] = ids[j2]; ids[j2] = t;
+      }
+      const body = JSON.stringify({ gifs: ids.slice(0, 80).map(id => ({ id })) });
+      SEARCH.set(ck, { at: Date.now(), body });
+      return res.status(200).send(body);
+    }
     const o = ORDERS[Math.floor(Math.random() * ORDERS.length)];
     const key = q + '|' + o + '|' + pg;
     const hit = SEARCH.get(key);
