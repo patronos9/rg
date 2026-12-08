@@ -92,12 +92,13 @@ export default async function handler(req, res) {
         const j = JSON.parse(body);
         const words = q.toLowerCase().replace(/\{t\}/g, ' ').split(/\s+/).filter(Boolean);
         const hit = g => {
-          const hay = ((g.tags || []).join(' ') + ' ' + (g.description || '')).toLowerCase();
-          return words.some(w => hay.includes(w));
+          const tags = (g.tags || []).map(t => String(t).toLowerCase());
+          return words.some(w => tags.some(t => t === w || t.split(/\s+/).indexOf(w) > -1));
         };
         const good = j.gifs.filter(hit);
-        if (good.length >= 8) j.gifs = good;
-        else if (good.length) j.gifs = good.concat(j.gifs.filter(g => good.indexOf(g) === -1));
+        if (good.length >= 5) j.gifs = good;
+        else if (good.length) j.gifs = good.concat(j.gifs.filter(g => good.indexOf(g) === -1).slice(0, 12));
+        else j.gifs = j.gifs.slice(0, 20);
         body = JSON.stringify(j);
       } catch {}
       SEARCH.set(key, { at: Date.now(), body });
