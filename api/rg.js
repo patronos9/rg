@@ -1,0 +1,89 @@
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+const API = 'https://api.redgifs.com/v2';
+
+let TOKEN = '';
+let TOKEN_AT = 0;
+const SEARCH = new Map();
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const delayOf = t => { try { const d = JSON.parse(t).error.delay; return typeof d === 'number' ? d : 0; } catch { return 0; } };
+
+async function call(url, opts, tries, budget) {
+  const t0 = Date.now();
+  let last = { status: 500, body: 'no attempt' };
+  for (let i = 0; i < tries; i++) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 5000);
+    try {
+      const r = await fetch(url, { ...opts, signal: ctl.signal });
+      const body = await r.text();
+      last = { status: r.status, body };
+      if (r.status !== 429) return last;
+      const wait = Math.min(Math.max(delayOf(body), 800), 4000);
+      if (Date.now() - t0 + wait > budget) return last;
+      await sleep(wait);
+    } catch {
+      return { status: 504, body: 'timeout' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return last;
+}
+
+async function token() {
+  if (TOKEN && Date.now() - TOKEN_AT < 25 * 60 * 1000) return { tok: TOKEN };
+  const r = await call(API + '/auth/temporary', { headers: { 'User-Agent': UA, 'Accept': 'application/json' } }, 2, 6000);
+  let tok = '';
+  try { tok = JSON.parse(r.body).token; } catch {}
+  if (!tok) return { err: r.status + ' ' + r.body.slice(0, 140) };
+  TOKEN = tok;
+  TOKEN_AT = Date.now();
+  return { tok };
+}
+
+async function grab(path) {
+  for (let a = 0; a < 2; a++) {
+    const t = await token();
+    if (t.err) return { status: 502, body: 'token: ' + t.err };
+    const r = await call(API + path, {
+      headers: { 'User-Agent': UA, 'Accept': 'application/json', 'Authorization': 'Bearer ' + t.tok }
+    }, 2, 8000);
+    if (r.status !== 401) return r;
+    TOKEN = '';
+  }
+  return { status: 401, body: '{"error":"401 after refresh"}' };
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+
+  const u = new URL(req.url, 'http://x');
+  try {
+    if (u.searchParams.get('debug')) {
+      const r = await grab('/gifs/search?search_text=lesbian&count=1');
+      let n = 0;
+      try { n = JSON.parse(r.body).gifs.length; } catch {}
+      return res.status(200).send(JSON.stringify({ status: r.status, gifs: n, body: n ? null : r.body.slice(0, 220) }));
+    }
+
+    const id = u.searchParams.get('id');
+    if (id) {
+      const out = await grab('/gifs/' + encodeURIComponent(id));
+      return res.status(out.status).send(out.body);
+    }
+
+    const q = u.searchParams.get('q') || 'lesbian';
+    const hit = SEARCH.get(q);
+    if (hit && Date.now() - hit.at < 120000) return res.status(200).send(hit.body);
+
+    const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=40&order=trending');
+    if (out.status === 200) SEARCH.set(q, { at: Date.now(), body: out.body });
+    return res.status(out.status).send(out.body);
+  } catch (e) {
+    return res.status(502).send(JSON.stringify({ error: String(e).slice(0, 160) }));
+  }
+}
