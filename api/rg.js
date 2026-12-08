@@ -4,7 +4,7 @@ const API = 'https://api.redgifs.com/v2';
 let TOKEN = '';
 let TOKEN_AT = 0;
 const SEARCH = new Map();
-const ORDERS = ['trending', 'top', 'top7', 'top28', 'latest', 'score'];
+const ORDERS = ['score', 'trending', 'top', 'top7', 'top28', 'latest'];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const delayOf = t => { try { const d = JSON.parse(t).error.delay; return typeof d === 'number' ? d : 0; } catch { return 0; } };
@@ -65,7 +65,7 @@ export default async function handler(req, res) {
   const u = new URL(req.url, 'http://x');
   try {
     if (u.searchParams.get('debug')) {
-      const r = await grab('/gifs/search?search_text=lesbian&count=1');
+      const r = await grab('/gifs/search?search_text=lesbian&count=1&type=g&verified=yes');
       let n = 0;
       try { n = JSON.parse(r.body).gifs.length; } catch {}
       return res.status(200).send(JSON.stringify({ status: r.status, gifs: n, body: n ? null : r.body.slice(0, 220) }));
@@ -83,7 +83,7 @@ export default async function handler(req, res) {
     const hit = SEARCH.get(key);
     if (hit && Date.now() - hit.at < 90000) return res.status(200).send(hit.body);
 
-    const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o);
+   const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o + '&type=g&verified=yes');
     if (out.status === 200) SEARCH.set(key, { at: Date.now(), body: out.body });
     return res.status(out.status).send(out.body);
   } catch (e) {
