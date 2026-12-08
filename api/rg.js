@@ -58,14 +58,13 @@ async function grab(path) {
 
 async function fromSub(sub) {
   const feeds = [
-    'https://api.pullpush.io/reddit/search/submission/?subreddit=' + sub + '&size=100&sort=desc&sort_type=created_utc',
-    'https://www.reddit.com/r/' + sub + '/hot.json?limit=100&raw_json=1',
-    'https://old.reddit.com/r/' + sub + '/hot.json?limit=100',
-    'https://www.reddit.com/r/' + sub + '/hot/.rss'
+    'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=' + sub + '&limit=100&sort=desc',
+    'https://r.jina.ai/https://www.reddit.com/r/' + sub + '/hot/',
+    'https://www.reddit.com/r/' + sub + '/hot.json?limit=100&raw_json=1'
   ];
   const log = [];
   for (const feed of feeds) {
-    const r = await call(feed, { headers: { 'User-Agent': UA, 'Accept': 'application/json, text/xml, */*' } }, 1, 8000);
+    const r = await call(feed, { headers: { 'User-Agent': UA, 'Accept': 'application/json, text/plain, */*' } }, 1, 9000);
     log.push(feed.split('/')[2] + ' ' + r.status);
     if (r.status !== 200) continue;
     const set = new Set();
