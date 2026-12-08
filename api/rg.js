@@ -14,13 +14,13 @@ async function call(url, opts, tries, budget) {
   let last = { status: 500, body: 'no attempt' };
   for (let i = 0; i < tries; i++) {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 5000);
+    const timer = setTimeout(() => ctl.abort(), 9000);
     try {
       const r = await fetch(url, { ...opts, signal: ctl.signal });
       const body = await r.text();
       last = { status: r.status, body };
       if (r.status !== 429) return last;
-      const wait = Math.min(Math.max(delayOf(body), 800), 4000);
+      const wait = Math.min(Math.max(delayOf(body), 900), 6000);
       if (Date.now() - t0 + wait > budget) return last;
       await sleep(wait);
     } catch {
@@ -34,7 +34,7 @@ async function call(url, opts, tries, budget) {
 
 async function token() {
   if (TOKEN && Date.now() - TOKEN_AT < 25 * 60 * 1000) return { tok: TOKEN };
-  const r = await call(API + '/auth/temporary', { headers: { 'User-Agent': UA, 'Accept': 'application/json' } }, 2, 6000);
+  const r = await call(API + '/auth/temporary', { headers: { 'User-Agent': UA, 'Accept': 'application/json' } }, 3, 12000);
   let tok = '';
   try { tok = JSON.parse(r.body).token; } catch {}
   if (!tok) return { err: r.status + ' ' + r.body.slice(0, 140) };
@@ -49,7 +49,7 @@ async function grab(path) {
     if (t.err) return { status: 502, body: 'token: ' + t.err };
     const r = await call(API + path, {
       headers: { 'User-Agent': UA, 'Accept': 'application/json', 'Authorization': 'Bearer ' + t.tok }
-    }, 2, 8000);
+    }, 3, 20000);
     if (r.status !== 401) return r;
     TOKEN = '';
   }
@@ -83,7 +83,7 @@ export default async function handler(req, res) {
     const hit = SEARCH.get(key);
     if (hit && Date.now() - hit.at < 90000) return res.status(200).send(hit.body);
 
-    const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=100&order=' + o);
+    const out = await grab('/gifs/search?search_text=' + encodeURIComponent(q) + '&count=60&order=' + o);
     if (out.status === 200) SEARCH.set(key, { at: Date.now(), body: out.body });
     return res.status(out.status).send(out.body);
   } catch (e) {
