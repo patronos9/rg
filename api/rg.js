@@ -102,20 +102,33 @@ export default async function handler(req, res) {
 
     const q = u.searchParams.get('q') || 'lesbian';
 
-    if (q.slice(0, 2).toLowerCase() === 'r/') {
-      const sub = q.slice(2).replace(/[^A-Za-z0-9_+]/g, '');
-      const ck = 'sub|' + sub;
+   if (q.slice(0, 2).toLowerCase() === 'r/') {
+      const subs = q.slice(2).split(',')
+        .map(s => s.replace(/[^A-Za-z0-9_+]/g, ''))
+        .filter(Boolean)
+        .slice(0, 4);
+      if (!subs.length) return res.status(200).send(JSON.stringify({ gifs: [] }));
+
+      const ck = 'sub|' + subs.join('+');
       const ch = SEARCH.get(ck);
       if (ch && Date.now() - ch.at < 120000) return res.status(200).send(ch.body);
 
-      const { ids, log } = await fromSub(sub);
+      const all = new Set();
+      const log = [];
+      for (const s of subs) {
+        const r = await fromSub(s);
+        for (const id of r.ids) all.add(id);
+        log.push(s + ':' + r.ids.length);
+        if (all.size >= 150) break;
+      }
+      const ids = Array.from(all);
       if (!ids.length) return res.status(200).send(JSON.stringify({ gifs: [], log }));
 
       for (let i = ids.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
       }
-      const subBody = JSON.stringify({ gifs: ids.slice(0, 80).map(x => ({ id: x })) });
+      const subBody = JSON.stringify({ gifs: ids.slice(0, 100).map(x => ({ id: x })) });
       SEARCH.set(ck, { at: Date.now(), body: subBody });
       return res.status(200).send(subBody);
     }
