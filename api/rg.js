@@ -4,7 +4,7 @@ const API = 'https://api.redgifs.com/v2';
 let TOKEN = '';
 let TOKEN_AT = 0;
 const SEARCH = new Map();
-const ORDERS = ['trending', 'top', 'latest', 'top7', 'top30'];
+const ORDERS = ['trending', 'top', 'top7', 'top28', 'latest', 'score'];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const delayOf = t => { try { const d = JSON.parse(t).error.delay; return typeof d === 'number' ? d : 0; } catch { return 0; } };
